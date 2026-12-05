@@ -1,0 +1,14 @@
+target/
+bench/target/
+.venv/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+.DS_Store
+.idea/
+*.iml
+hs_err_pid*
+.jqwik-database
+dependency-reduced-pom.xml

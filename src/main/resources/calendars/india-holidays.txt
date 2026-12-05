@@ -1,0 +1,62 @@
+# Sample Indian Fixed-Income / RBI Market Holidays (2022-2030)
+# Format: YYYY-MM-DD # Description
+2022-01-26 # Republic Day
+2022-03-18 # Holi
+2022-04-15 # Good Friday
+2022-05-03 # Id-ul-Fitr
+2022-08-15 # Independence Day
+2022-10-24 # Diwali
+2023-01-26 # Republic Day
+2023-03-07 # Holi
+2023-04-07 # Good Friday
+2023-05-01 # Maharashtra Day
+2023-08-15 # Independence Day
+2023-10-02 # Mahatma Gandhi Jayanti
+2023-11-14 # Diwali Balipratipada
+2023-12-25 # Christmas
+2024-01-26 # Republic Day
+2024-03-25 # Holi
+2024-03-29 # Good Friday
+2024-05-01 # Maharashtra Day
+2024-08-15 # Independence Day
+2024-10-02 # Mahatma Gandhi Jayanti
+2024-11-01 # Diwali Laxmi Pujan
+2024-12-25 # Christmas
+2025-01-26 # Republic Day
+2025-02-26 # Mahashivratri
+2025-03-14 # Holi
+2025-04-18 # Good Friday
+2025-05-01 # Maharashtra Day
+2025-08-15 # Independence Day
+2025-10-02 # Mahatma Gandhi Jayanti
+2025-10-21 # Diwali Laxmi Pujan
+2025-12-25 # Christmas
+2026-01-26 # Republic Day
+2026-03-03 # Holi
+2026-04-03 # Good Friday
+2026-05-01 # Maharashtra Day
+2026-08-15 # Independence Day
+2026-10-02 # Mahatma Gandhi Jayanti
+2026-11-09 # Diwali Balipratipada
+2026-12-25 # Christmas
+2027-01-26 # Republic Day
+2027-03-26 # Good Friday
+2027-05-01 # Maharashtra Day
+2027-08-15 # Independence Day
+2027-10-02 # Mahatma Gandhi Jayanti
+2027-12-25 # Christmas
+2028-01-26 # Republic Day
+2028-05-01 # Maharashtra Day
+2028-08-15 # Independence Day
+2028-10-02 # Mahatma Gandhi Jayanti
+2028-12-25 # Christmas
+2029-01-26 # Republic Day
+2029-05-01 # Maharashtra Day
+2029-08-15 # Independence Day
+2029-10-02 # Mahatma Gandhi Jayanti
+2029-12-25 # Christmas
+2030-01-26 # Republic Day
+2030-05-01 # Maharashtra Day
+2030-08-15 # Independence Day
+2030-10-02 # Mahatma Gandhi Jayanti
+2030-12-25 # Christmas

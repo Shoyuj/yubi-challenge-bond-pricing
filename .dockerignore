@@ -1,0 +1,7 @@
+target/
+.git/
+.venv/
+.idea/
+*.iml
+.DS_Store
+hs_err_pid*

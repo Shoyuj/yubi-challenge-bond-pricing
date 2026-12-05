@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>High-Precision Bond Pricing Engine</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --ink: #111827;
+      --muted: #4b5563;
+      --border: #767676;
+      --accent: #0b57d0;
+      --error: #b3261e;
+      --error-bg: #fce8e6;
+      --ok: #146c2e;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 2rem 1rem;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+      color: var(--ink);
+      background: var(--bg);
+    }
+
+    main {
+      max-width: 44rem;
+      margin-inline: auto;
+      background: var(--card);
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 1.75rem;
+      box-shadow: 0 4px 18px rgba(17, 24, 39, 0.06);
+    }
+
+    h1 {
+      margin-block-start: 0;
+      margin-block-end: 0.25rem;
+      font-size: 1.5rem;
+    }
+
+    .subtitle {
+      margin-block-start: 0;
+      margin-block-end: 1.5rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    fieldset {
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-block-end: 1.5rem;
+    }
+
+    legend {
+      font-weight: 600;
+      padding-inline: 0.4rem;
+    }
+
+    .radio-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      align-items: center;
+    }
+
+    .radio-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-height: 48px;
+      cursor: pointer;
+    }
+
+    input[type="radio"] {
+      width: 1.15rem;
+      height: 1.15rem;
+      accent-color: var(--accent);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.25rem;
+      margin-block-end: 1.25rem;
+    }
+
+    .field label {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    input[type="text"],
+    input[type="date"],
+    select {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      min-height: 48px;
+      padding: 0.65rem 0.75rem;
+      border: 1.5px solid var(--border);
+      border-radius: 6px;
+      background: #ffffff;
+      color: var(--ink);
+    }
+
+    input:focus-visible,
+    select:focus-visible,
+    button:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    :is(:user-invalid, .user-invalid-fallback) {
+      border-color: var(--error);
+      background-color: var(--error-bg);
+    }
+
+    :is(:user-valid) {
+      border-color: var(--ok);
+    }
+
+    .error-msg {
+      display: none;
+      color: var(--error);
+      font-size: 0.875rem;
+      margin-top: 0.2rem;
+    }
+
+    :is(:user-invalid, .user-invalid-fallback) + .error-msg {
+      display: block;
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-block-start: 1.5rem;
+    }
+
+    button {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      font-weight: 600;
+      min-height: 48px;
+      padding: 0.7rem 1.25rem;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 1.5px solid var(--accent);
+    }
+
+    button[type="submit"] {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    button[type="button"] {
+      background: #ffffff;
+      color: var(--accent);
+    }
+
+    button:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .results {
+      margin-block-start: 1.75rem;
+      border-top: 1px solid #d1d5db;
+      padding-top: 1.25rem;
+    }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+      gap: 0.75rem;
+    }
+
+    .metric {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 0.75rem;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-banner {
+      margin-block-start: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: 6px;
+      font-size: 0.92rem;
+    }
+
+    .status-banner.error {
+      background: var(--error-bg);
+      color: var(--error);
+      border: 1px solid var(--error);
+    }
+
+    .visually-hidden {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Bond Pricing &amp; Risk Calculator</h1>
+    <p class="subtitle">Stateless fixed-income engine with dual <code>double</code> / <code>DECIMAL128</code> paths.</p>
+
+    <form id="bond-form" action="/price" method="POST" novalidate>
+      <fieldset>
+        <legend>Calculation Mode</legend>
+        <div class="radio-row">
+          <div class="radio-option">
+            <input type="radio" id="mode-price" name="mode" value="price" checked>
+            <label for="mode-price">Price from Yield</label>
+          </div>
+          <div class="radio-option">
+            <input type="radio" id="mode-yield" name="mode" value="yield">
+            <label for="mode-yield">Solve Yield from Clean Price</label>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <label for="issueDate">Issue Date <span aria-hidden="true">*</span></label>
+        <input type="date" id="issueDate" name="issueDate" value="2024-01-15" required data-error="issueDate-error">
+        <div id="issueDate-error" class="error-msg">Error: Enter a valid issue date.</div>
+      </div>
+
+      <div class="field">
+        <label for="maturityDate">Maturity Date <span aria-hidden="true">*</span></label>
+        <input type="date" id="maturityDate" name="maturityDate" value="2034-01-15" required data-error="maturityDate-error">
+        <div id="maturityDate-error" class="error-msg">Error: Enter a valid maturity date.</div>
+      </div>
+
+      <div class="field">
+        <label for="settlementDate">Settlement Date <span aria-hidden="true">*</span></label>
+        <input type="date" id="settlementDate" name="settlementDate" value="2024-04-15" required data-error="settlementDate-error">
+        <div id="settlementDate-error" class="error-msg">Error: Enter a valid settlement date.</div>
+      </div>
+
+      <div class="field">
+        <label for="faceValue">Face Value <span aria-hidden="true">*</span></label>
+        <span id="face-hint" class="hint">Positive principal amount (e.g. 100 or 1000).</span>
+        <input type="text" id="faceValue" name="faceValue" inputmode="decimal" value="100"
+               required pattern="^\d+(\.\d+)?$" aria-describedby="face-hint" data-error="faceValue-error">
+        <div id="faceValue-error" class="error-msg">Error: Enter a positive numeric face value.</div>
+      </div>
+
+      <div class="field">
+        <label for="couponRate">Annual Coupon Rate (decimal) <span aria-hidden="true">*</span></label>
+        <span id="coupon-hint" class="hint">Enter as a decimal, e.g. 0.065 for 6.5%.</span>
+        <input type="text" id="couponRate" name="couponRate" inputmode="decimal" value="0.065"
+               required pattern="^\d+(\.\d+)?$" aria-describedby="coupon-hint" data-error="couponRate-error">
+        <div id="couponRate-error" class="error-msg">Error: Enter a non-negative decimal rate.</div>
+      </div>
+
+      <div class="field" id="yield-group">
+        <label for="yield">Annual Yield (decimal) <span aria-hidden="true">*</span></label>
+        <span id="yield-hint" class="hint">Supports negative yields above -0.50 (e.g. 0.07 or -0.015).</span>
+        <input type="text" id="yield" name="yield" inputmode="decimal" value="0.07"
+               required pattern="^-?\d+(\.\d+)?$" aria-describedby="yield-hint" data-error="yield-error">
+        <div id="yield-error" class="error-msg">Error: Enter a valid decimal yield.</div>
+      </div>
+
+      <div class="field" id="targetPrice-group" hidden>
+        <label for="targetPrice">Target Clean Price <span aria-hidden="true">*</span></label>
+        <span id="target-hint" class="hint">Positive clean price in currency units (e.g. 96.45).</span>
+        <input type="text" id="targetPrice" name="targetPrice" inputmode="decimal" value="96.45"
+               pattern="^\d+(\.\d+)?$" aria-describedby="target-hint" data-error="targetPrice-error">
+        <div id="targetPrice-error" class="error-msg">Error: Enter a positive target clean price.</div>
+      </div>
+
+      <div class="field">
+        <label for="frequency">Coupon Frequency <span aria-hidden="true">*</span></label>
+        <select id="frequency" name="frequency" required>
+          <option value="SEMI_ANNUAL" selected>Semi-Annual</option>
+          <option value="ANNUAL">Annual</option>
+          <option value="QUARTERLY">Quarterly</option>
+          <option value="MONTHLY">Monthly</option>
+          <option value="ZERO_COUPON">Zero Coupon</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="dayCount">Day-Count Convention <span aria-hidden="true">*</span></label>
+        <select id="dayCount" name="dayCount" required>
+          <option value="ACT/ACT_ICMA" selected>ACT/ACT ICMA</option>
+          <option value="30/360_US">30/360 US (SIA)</option>
+          <option value="30E/360">30E/360 (Eurobond)</option>
+          <option value="ACT/365F">ACT/365F</option>
+          <option value="ACT/360">ACT/360</option>
+          <option value="ACT/ACT_ISDA">ACT/ACT ISDA</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="calendar">Holiday Calendar</label>
+        <select id="calendar" name="calendar">
+          <option value="WEEKENDS_ONLY" selected>Weekends Only</option>
+          <option value="IN">India (IN)</option>
+          <option value="US">United States (US)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="businessDayConvention">Business-Day Convention</label>
+        <select id="businessDayConvention" name="businessDayConvention">
+          <option value="UNADJUSTED" selected>Unadjusted</option>
+          <option value="FOLLOWING">Following</option>
+          <option value="MODIFIED_FOLLOWING">Modified Following</option>
+          <option value="PRECEDING">Preceding</option>
+        </select>
+      </div>
+
+      <div class="actions">
+        <button type="submit" id="submit-btn">Calculate Valuation</button>
+        <button type="button" id="reset-btn">Reset Defaults</button>
+      </div>
+    </form>
+
+    <div id="status-area" role="status" aria-live="polite"></div>
+
+    <section class="results" id="results-section" hidden aria-labelledby="results-heading">
+      <h2 id="results-heading">Valuation Output</h2>
+      <div class="results-grid" id="results-grid"></div>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById('bond-form');
+    const submitBtn = document.getElementById('submit-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const statusArea = document.getElementById('status-area');
+    const resultsSection = document.getElementById('results-section');
+    const resultsGrid = document.getElementById('results-grid');
+
+    const modeRadios = document.querySelectorAll('input[name="mode"]');
+    const yieldGroup = document.getElementById('yield-group');
+    const yieldInput = document.getElementById('yield');
+    const targetGroup = document.getElementById('targetPrice-group');
+    const targetInput = document.getElementById('targetPrice');
+
+    const toggleMode = () => {
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      const isYieldMode = mode === 'yield';
+      yieldGroup.hidden = isYieldMode;
+      yieldInput.required = !isYieldMode;
+      targetGroup.hidden = !isYieldMode;
+      targetInput.required = isYieldMode;
+      submitBtn.textContent = isYieldMode ? 'Solve Yield to Maturity' : 'Calculate Valuation';
+    };
+
+    modeRadios.forEach((r) => r.addEventListener('change', toggleMode));
+
+    resetBtn.addEventListener('click', () => {
+      form.reset();
+      toggleMode();
+      statusArea.innerHTML = '';
+      resultsSection.hidden = true;
+    });
+
+    const addMetric = (label, value) => {
+      const card = document.createElement('div');
+      card.className = 'metric';
+      const lbl = document.createElement('span');
+      lbl.className = 'metric-label';
+      lbl.textContent = label;
+      const val = document.createElement('span');
+      val.className = 'metric-value';
+      val.textContent = value;
+      card.append(lbl, val);
+      resultsGrid.append(card);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusArea.innerHTML = '';
+
+      if (!form.checkValidity()) {
+        const firstInvalid = form.querySelector(':invalid');
+        if (firstInvalid) firstInvalid.focus();
+        return;
+      }
+
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      const fd = new FormData(form);
+      const common = {
+        issueDate: fd.get('issueDate'),
+        maturityDate: fd.get('maturityDate'),
+        settlementDate: fd.get('settlementDate'),
+        faceValue: Number(fd.get('faceValue')),
+        couponRate: Number(fd.get('couponRate')),
+        frequency: fd.get('frequency'),
+        dayCount: fd.get('dayCount'),
+        calendar: fd.get('calendar'),
+        businessDayConvention: fd.get('businessDayConvention')
+      };
+
+      const endpoint = mode === 'yield' ? '/yield' : '/price';
+      const payload = mode === 'yield'
+        ? { ...common, targetPrice: Number(fd.get('targetPrice')), dirtyPrice: false }
+        : { ...common, yield: Number(fd.get('yield')) };
+
+      submitBtn.disabled = true;
+      try {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          const msg = data.message || (data.details && data.details.join('; ')) || 'Calculation failed';
+          const banner = document.createElement('div');
+          banner.className = 'status-banner error';
+          banner.textContent = msg;
+          statusArea.append(banner);
+          resultsSection.hidden = true;
+          return;
+        }
+
+        resultsGrid.innerHTML = '';
+        const val = mode === 'yield' ? data.valuation : data;
+        if (mode === 'yield') {
+          addMetric('Yield to Maturity', (data.yieldToMaturity * 100).toFixed(6) + '%');
+        }
+        addMetric('Clean Price', val.cleanPrice.toFixed(6));
+        addMetric('Dirty Price', val.dirtyPrice.toFixed(6));
+        addMetric('Accrued Interest', val.accruedInterest.toFixed(6));
+        addMetric('Macaulay Duration', val.macaulayDuration.toFixed(6) + ' y');
+        addMetric('Modified Duration', val.modifiedDuration.toFixed(6) + ' y');
+        addMetric('Convexity', val.convexity.toFixed(6));
+        addMetric('DV01', val.dv01.toFixed(6));
+        addMetric('Yield Elasticity', val.priceElasticityToYield.toFixed(6));
+        resultsSection.hidden = false;
+      } catch (err) {
+        const banner = document.createElement('div');
+        banner.className = 'status-banner error';
+        banner.textContent = 'Network error communicating with /price endpoint.';
+        statusArea.append(banner);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
