@@ -109,7 +109,7 @@ class EdgeCasesAndConcurrencyTest {
 
         assertThatThrownBy(() -> engine.price(spec, LocalDate.of(2029, 1, 16), 0.05))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("after maturityDate");
+                .hasMessageContaining("strictly before maturityDate");
 
         assertThatThrownBy(() -> engine.price(spec, LocalDate.of(2024, 1, 14), 0.05))
                 .isInstanceOf(IllegalArgumentException.class)

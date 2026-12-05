@@ -17,6 +17,8 @@ public interface HolidayCalendar {
 
     /**
      * Returns {@code true} if {@code date} is an exchange/bank holiday (excluding weekends).
+     *
+     * @throws IllegalArgumentException if the calendar has bounded coverage and {@code date} lies outside it
      */
     boolean isHoliday(LocalDate date);
 
@@ -24,6 +26,20 @@ public interface HolidayCalendar {
      * Returns the immutable set of explicit holiday dates.
      */
     Set<LocalDate> holidays();
+
+    /**
+     * First date covered by this calendar, or {@code null} if unbounded.
+     */
+    default LocalDate coveredStart() {
+        return null;
+    }
+
+    /**
+     * Last date covered by this calendar, or {@code null} if unbounded.
+     */
+    default LocalDate coveredEnd() {
+        return null;
+    }
 
     /**
      * Returns {@code true} if {@code date} falls on Saturday or Sunday.

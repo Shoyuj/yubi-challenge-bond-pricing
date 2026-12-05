@@ -8,6 +8,7 @@ bench/target/
 *.log
 .DS_Store
 .idea/
+.vscode/
 *.iml
 hs_err_pid*
 .jqwik-database

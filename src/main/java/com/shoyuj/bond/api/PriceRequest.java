@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import java.time.LocalDate;
+import java.util.Locale;
 
 public record PriceRequest(
         @NotNull(message = "issueDate is required") LocalDate issueDate,
@@ -35,7 +36,7 @@ public record PriceRequest(
                 : BusinessDayConvention.fromCode(businessDayConvention);
         PrincipalType pType = (principalType == null || principalType.isBlank())
                 ? (freq == Frequency.ZERO_COUPON ? PrincipalType.ZERO_COUPON : PrincipalType.BULLET)
-                : PrincipalType.valueOf(principalType.trim().toUpperCase().replace('-', '_'));
+                : PrincipalType.valueOf(principalType.trim().toUpperCase(Locale.ROOT).replace('-', '_'));
         return new BondSpec(
                 issueDate,
                 maturityDate,

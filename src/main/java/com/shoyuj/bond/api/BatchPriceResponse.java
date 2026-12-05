@@ -3,8 +3,10 @@ package com.shoyuj.bond.api;
 import java.util.List;
 
 public record BatchPriceResponse(
-        int count,
+        int total,
+        int succeeded,
+        int failed,
         long elapsedNanos,
-        List<PriceResponse> results
+        List<BatchItemResult> results
 ) {
 }

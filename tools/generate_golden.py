@@ -4,10 +4,16 @@ Offline QuantLib test oracle generator for the High-Precision Bond Pricing Engin
 Generates 500 varied fixed-rate and zero-coupon bonds across day-count conventions,
 frequencies, maturities, stubs, month-ends, leap dates, and yield regimes.
 
+Outputs both:
+  - QuantLib continuous-year-fraction yield metrics (qlCleanPrice, qlDirtyPrice, ...)
+  - Independent street-convention (w + i)/f oracle metrics computed from QuantLib's
+    schedule, day-count fractions, and cash flows (streetCleanPrice, streetDirtyPrice, ...).
+
 QuantLib is used ONLY as an offline test oracle to produce src/test/resources/golden_bonds.csv
 and is NOT a runtime dependency of the Java engine.
 """
 
+import calendar
 import csv
 import datetime as dt
 import os
@@ -36,6 +42,15 @@ def to_ql(d: dt.date) -> ql.Date:
     return ql.Date(d.day, d.month, d.year)
 
 
+def subtract_months(anchor: dt.date, months: int, preserve_eom: bool) -> dt.date:
+    total_months = anchor.year * 12 + (anchor.month - 1) - months
+    y, m0 = divmod(total_months, 12)
+    m = m0 + 1
+    last_day = calendar.monthrange(y, m)[1]
+    d = last_day if preserve_eom else min(anchor.day, last_day)
+    return dt.date(y, m, d)
+
+
 def generate_cases(seed: int = 42, count: int = 500):
     rng = random.Random(seed)
     rows = []
@@ -43,34 +58,24 @@ def generate_cases(seed: int = 42, count: int = 500):
     dc_names = list(DAY_COUNTS.keys())
     freq_names = list(FREQUENCIES.keys())
 
-    # Deterministic edge-case anchors first (20 cases), then 480 randomized varied bonds
     anchors = [
-        # (issue, mat, settle, face, coupon, yld, freq, dc)
         (dt.date(2024, 1, 15), dt.date(2029, 1, 15), dt.date(2024, 4, 15), 100.0, 0.06, 0.07, "SEMI_ANNUAL", "30/360_US"),
         (dt.date(2024, 1, 15), dt.date(2029, 1, 15), dt.date(2024, 4, 15), 100.0, 0.06, 0.07, "SEMI_ANNUAL", "30E/360"),
         (dt.date(2024, 1, 15), dt.date(2029, 1, 15), dt.date(2024, 4, 15), 100.0, 0.06, 0.07, "SEMI_ANNUAL", "ACT/ACT_ICMA"),
         (dt.date(2024, 1, 15), dt.date(2029, 1, 15), dt.date(2024, 4, 15), 100.0, 0.06, 0.07, "SEMI_ANNUAL", "ACT/365F"),
         (dt.date(2024, 1, 15), dt.date(2029, 1, 15), dt.date(2024, 4, 15), 100.0, 0.06, 0.07, "SEMI_ANNUAL", "ACT/360"),
         (dt.date(2024, 1, 15), dt.date(2029, 1, 15), dt.date(2024, 4, 15), 100.0, 0.06, 0.07, "SEMI_ANNUAL", "ACT/ACT_ISDA"),
-        # On coupon date, par bond
         (dt.date(2024, 1, 15), dt.date(2034, 1, 15), dt.date(2024, 7, 15), 100.0, 0.065, 0.065, "SEMI_ANNUAL", "ACT/ACT_ICMA"),
         (dt.date(2024, 1, 15), dt.date(2034, 1, 15), dt.date(2024, 7, 15), 100.0, 0.065, 0.065, "SEMI_ANNUAL", "30/360_US"),
-        # Feb 29 maturity
         (dt.date(2024, 2, 29), dt.date(2028, 2, 29), dt.date(2024, 5, 15), 1000.0, 0.055, 0.048, "SEMI_ANNUAL", "ACT/ACT_ICMA"),
         (dt.date(2024, 2, 29), dt.date(2028, 2, 29), dt.date(2024, 5, 15), 1000.0, 0.055, 0.048, "SEMI_ANNUAL", "30E/360"),
-        # Month-end 30/31
         (dt.date(2023, 3, 31), dt.date(2028, 3, 31), dt.date(2024, 6, 15), 100.0, 0.07, 0.055, "QUARTERLY", "30/360_US"),
         (dt.date(2023, 3, 31), dt.date(2028, 3, 31), dt.date(2024, 6, 15), 100.0, 0.07, 0.055, "QUARTERLY", "ACT/ACT_ICMA"),
-        # Short first stub
         (dt.date(2024, 3, 15), dt.date(2029, 1, 15), dt.date(2024, 5, 1), 100.0, 0.08, 0.06, "SEMI_ANNUAL", "ACT/ACT_ICMA"),
         (dt.date(2024, 3, 15), dt.date(2029, 1, 15), dt.date(2024, 5, 1), 100.0, 0.08, 0.06, "SEMI_ANNUAL", "30/360_US"),
-        # Negative yield
         (dt.date(2022, 6, 15), dt.date(2027, 6, 15), dt.date(2024, 3, 10), 100.0, 0.02, -0.015, "ANNUAL", "ACT/ACT_ICMA"),
-        # High coupon
         (dt.date(2023, 1, 1), dt.date(2028, 1, 1), dt.date(2024, 4, 10), 100.0, 0.18, 0.12, "SEMI_ANNUAL", "30/360_US"),
-        # Long maturity (50y)
         (dt.date(2024, 1, 15), dt.date(2074, 1, 15), dt.date(2024, 10, 15), 100.0, 0.05, 0.055, "SEMI_ANNUAL", "ACT/ACT_ICMA"),
-        # Zero-coupon bond
         (dt.date(2024, 1, 15), dt.date(2034, 1, 15), dt.date(2024, 7, 15), 100.0, 0.0, 0.06, "ZERO_COUPON", "ACT/365F"),
         (dt.date(2024, 1, 15), dt.date(2029, 1, 15), dt.date(2025, 1, 15), 1000.0, 0.0, -0.01, "ZERO_COUPON", "ACT/ACT_ISDA"),
         (dt.date(2024, 2, 29), dt.date(2029, 2, 28), dt.date(2024, 9, 1), 100.0, 0.04, 0.05, "MONTHLY", "30E/360"),
@@ -90,7 +95,6 @@ def generate_cases(seed: int = 42, count: int = 500):
         year_start = rng.randint(2018, 2025)
         month_start = rng.randint(1, 12)
         day_start = rng.choice([1, 10, 15, 20, 28, 30, 31])
-        # clamp day to valid month length
         while True:
             try:
                 issue = dt.date(year_start, month_start, day_start)
@@ -132,18 +136,21 @@ def price_case(idx, issue, mat, settle, face, coupon, yld, freq_name, dc_name):
     ql_mat = to_ql(mat)
     ql_settle = to_ql(settle)
     ql.Settings.instance().evaluationDate = ql_settle
+    scale = face / 100.0
 
     if freq_name == "ZERO_COUPON":
         bond = ql.ZeroCouponBond(0, ql.NullCalendar(), face, ql_mat)
         comp_freq = ql.Annual
-        clean = bond.cleanPrice(yld, dc, ql.Compounded, comp_freq, ql_settle)
-        dirty = bond.dirtyPrice(yld, dc, ql.Compounded, comp_freq, ql_settle)
+        ql_clean = bond.cleanPrice(yld, dc, ql.Compounded, comp_freq, ql_settle) * scale
+        ql_dirty = bond.dirtyPrice(yld, dc, ql.Compounded, comp_freq, ql_settle) * scale
         accrued = 0.0
-        mac_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, comp_freq, ql.Duration.Macaulay, ql_settle)
-        mod_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, comp_freq, ql.Duration.Modified, ql_settle)
-        conv = ql.BondFunctions.convexity(bond, yld, dc, ql.Compounded, comp_freq, ql_settle)
+        ql_mac_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, comp_freq, ql.Duration.Macaulay, ql_settle)
+        ql_mod_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, comp_freq, ql.Duration.Modified, ql_settle)
+        ql_conv = ql.BondFunctions.convexity(bond, yld, dc, ql.Compounded, comp_freq, ql_settle)
+        street_clean, street_dirty = ql_clean, ql_dirty
+        street_mac, street_mod, street_conv = ql_mac_dur, ql_mod_dur, ql_conv
     else:
-        ql_freq, _, _ = FREQUENCIES[freq_name]
+        ql_freq, f, months = FREQUENCIES[freq_name]
         eom = (mat + dt.timedelta(days=1)).day == 1
         sched = ql.Schedule(
             ql_issue,
@@ -156,14 +163,50 @@ def price_case(idx, issue, mat, settle, face, coupon, yld, freq_name, dc_name):
             eom,
         )
         bond = ql.FixedRateBond(0, face, sched, [coupon], dc, ql.Unadjusted)
-        clean = bond.cleanPrice(yld, dc, ql.Compounded, ql_freq, ql_settle)
-        dirty = bond.dirtyPrice(yld, dc, ql.Compounded, ql_freq, ql_settle)
-        accrued = bond.accruedAmount(ql_settle)
-        mac_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, ql_freq, ql.Duration.Macaulay, ql_settle)
-        mod_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, ql_freq, ql.Duration.Modified, ql_settle)
-        conv = ql.BondFunctions.convexity(bond, yld, dc, ql.Compounded, ql_freq, ql_settle)
+        ql_clean = bond.cleanPrice(yld, dc, ql.Compounded, ql_freq, ql_settle) * scale
+        ql_dirty = bond.dirtyPrice(yld, dc, ql.Compounded, ql_freq, ql_settle) * scale
+        accrued = bond.accruedAmount(ql_settle) * scale
+        ql_mac_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, ql_freq, ql.Duration.Macaulay, ql_settle)
+        ql_mod_dur = ql.BondFunctions.duration(bond, yld, dc, ql.Compounded, ql_freq, ql.Duration.Modified, ql_settle)
+        ql_conv = ql.BondFunctions.convexity(bond, yld, dc, ql.Compounded, ql_freq, ql_settle)
 
-    scale = face / 100.0
+        # Compute independent street-convention (w + i) / f valuation using QuantLib's schedule + day counter
+        n_periods = len(sched) - 1
+        notional_first_start = to_ql(subtract_months(mat, n_periods * months, eom))
+        start_idx = 0
+        while start_idx < n_periods and sched[start_idx + 1] <= ql_settle:
+            start_idx += 1
+
+        p_start = sched[start_idx]
+        p_end = sched[start_idx + 1]
+        is_stub = (start_idx == 0) and (notional_first_start != p_start)
+        ref_start = notional_first_start if is_stub else p_start
+        ref_end = p_end
+
+        period_yf = dc.yearFraction(p_start, p_end, ref_start, ref_end)
+        remaining_yf = dc.yearFraction(ql_settle, p_end, ref_start, ref_end)
+        notional_yf = dc.yearFraction(ref_start, ref_end, ref_start, ref_end) if is_stub else period_yf
+        w = remaining_yf / notional_yf
+
+        cfs = bond.cashflows()
+        base = 1.0 + yld / f
+        street_dirty = 0.0
+        mac_num = 0.0
+        conv_num = 0.0
+        for i in range(n_periods - start_idx):
+            idx_cf = start_idx + i
+            amt = cfs[idx_cf].amount() + (face if idx_cf == n_periods - 1 else 0.0)
+            t = (w + i) / f
+            pv = amt / (base ** (w + i))
+            street_dirty += pv
+            mac_num += t * pv
+            conv_num += t * (t + 1.0 / f) * pv
+
+        street_clean = street_dirty - accrued
+        street_mac = mac_num / street_dirty
+        street_mod = street_mac / base
+        street_conv = conv_num / (street_dirty * base * base)
+
     return [
         idx,
         issue.isoformat(),
@@ -174,12 +217,17 @@ def price_case(idx, issue, mat, settle, face, coupon, yld, freq_name, dc_name):
         f"{yld:.6f}",
         freq_name,
         dc_name,
-        f"{clean * scale:.10f}",
-        f"{dirty * scale:.10f}",
-        f"{accrued * scale:.10f}",
-        f"{mac_dur:.10f}",
-        f"{mod_dur:.10f}",
-        f"{conv:.10f}",
+        f"{ql_clean:.10f}",
+        f"{ql_dirty:.10f}",
+        f"{accrued:.10f}",
+        f"{ql_mac_dur:.10f}",
+        f"{ql_mod_dur:.10f}",
+        f"{ql_conv:.10f}",
+        f"{street_clean:.12f}",
+        f"{street_dirty:.12f}",
+        f"{street_mac:.12f}",
+        f"{street_mod:.12f}",
+        f"{street_conv:.12f}",
     ]
 
 
@@ -198,8 +246,9 @@ def main():
         writer.writerow([
             "id", "issueDate", "maturityDate", "settlementDate",
             "faceValue", "couponRate", "yield", "frequency", "dayCount",
-            "cleanPrice", "dirtyPrice", "accruedInterest",
-            "macaulayDuration", "modifiedDuration", "convexity",
+            "qlCleanPrice", "qlDirtyPrice", "accruedInterest",
+            "qlMacDur", "qlModDur", "qlConvexity",
+            "streetCleanPrice", "streetDirtyPrice", "streetMacDur", "streetModDur", "streetConvexity",
         ])
         writer.writerows(rows)
     print(f"Generated {len(rows)} golden bond records to {out_path}")

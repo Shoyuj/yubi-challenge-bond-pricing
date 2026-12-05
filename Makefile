@@ -1,5 +1,6 @@
-MVN ?= $(shell command -v mvn >/dev/null 2>&1 && echo mvn || echo /tmp/apache-maven-3.9.9/bin/mvn)
+MVN ?= mvn
 JAVA ?= java
+JMH_FLAGS ?= -wi 2 -i 3 -w 1s -r 1s -f 1
 
 .PHONY: all build test run api bench clean docker-build docker-run
 
@@ -13,7 +14,7 @@ test:
 
 run:
 	$(MVN) -B test
-	$(JAVA) -cp target/classes com.shoyuj.bond.pricing.SampleBatchRunner data/sample_bonds.csv
+	$(JAVA) -cp "target/classes:target/lib/*" com.shoyuj.bond.pricing.SampleBatchRunner data/sample_bonds.csv
 
 api:
 	$(MVN) -B package -DskipTests
@@ -22,7 +23,7 @@ api:
 bench:
 	$(MVN) -B -Pbench package -DskipTests
 	$(JAVA) -Xms512m -Xmx512m -cp target/benchmarks.jar com.shoyuj.bond.bench.BatchThroughputHarness
-	$(JAVA) -jar target/benchmarks.jar -rf text
+	$(JAVA) -jar target/benchmarks.jar $(JMH_FLAGS) -rf text
 
 docker-build:
 	docker build -t bond-pricing-engine:1.0.0 .

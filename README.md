@@ -2,7 +2,7 @@
 
 **Yubi Engineering Campus Challenge — Problem 1**
 **Candidate:** Shoyuj Sharma
-**Stack:** Java 17, Maven (pinned dependencies), JUnit 5, jqwik, JMH, Spring Boot 3.2.5 (thin API wrapper), Docker
+**Stack:** Java 17, Maven (pinned dependencies), Caffeine, JUnit 5, jqwik, JMH, Spring Boot 3.2.5 (thin API wrapper), Docker
 
 ## Architecture
 
@@ -20,81 +20,66 @@ The engine separates a **pure-Java, zero-Spring, immutable core library** from a
 |                                                                   |
 |  daycount/     DayCount, Thirty360US (SIA EOM), Thirty360E,       |
 |                Act360, Act365F, ActActISDA, ActActICMA            |
-|  calendar/     HolidayCalendar, BusinessDayConvention (IN / US)   |
+|  calendar/     HolidayCalendar (IN/US 2000-2060, coverage-checked)|
+|                BusinessDayConvention (Following/ModFollowing/Prec)|
 |  schedule/     ScheduleGenerator (backward, EOM, stubs, ZCB/Amort)|
 |  pricing/      BondSpec, CompiledSchedule (primitive arrays),     |
-|                PricingEngine (double fast path + DECIMAL128 ref), |
+|                PricingEngine (Caffeine W-TinyLFU + DECIMAL128),   |
 |                YieldSolver (Newton-Raphson + bisection safeguard) |
 |  elasticity/   ElasticityModel (yield elasticity + log-log OLS)   |
 +-------------------------------------------------------------------+
 ```
 
-> **Note on QuantLib:** `tools/generate_golden.py` uses Python QuantLib **strictly as an offline test oracle** to produce `src/test/resources/golden_bonds.csv` (500 varied bonds). QuantLib is not part of the runtime solution or Maven build.
+> **Note on Conventions & QuantLib:**
+> - `PricingEngine` implements **street-convention yield** (`(w + i) / f` discounting over unadjusted coupon periods; business-day adjustment shifts `paymentDate` without altering street yield price).
+> - `tools/generate_golden.py` uses Python QuantLib **strictly as an offline test oracle** to generate `src/test/resources/golden_bonds.csv` (both QuantLib continuous-year-fraction prices and independent street-oracle prices). QuantLib is not part of the runtime solution or Maven build.
 
-## Quickstart Commands
-
-### 1. One-Command Build, Test, and Sample Evaluation (`make run`)
+## One-Command Execution (`make run`)
 
 ```bash
 make run
 ```
 
-Runs the full test suite (`mvn -B test`) and evaluates `data/sample_bonds.csv` end-to-end via `SampleBatchRunner`, verifying `double` vs `BigDecimal` (`DECIMAL128`) parity and YTM round-trip accuracy.
+Builds, runs all `35` tests across `8` test classes, and evaluates `data/sample_bonds.csv` end-to-end via `SampleBatchRunner` (`double` vs `DECIMAL128` parity and YTM round-trips).
 
-### 2. Run Tests Only
+## Commands Reference
 
+### Run Tests Only
 ```bash
 mvn -B test
 ```
 
-Includes:
-- Day-count corner-case tests (leap years, Feb 28/29 end-of-Feb rule, month-ends, year boundaries)
-- Business-day calendar (IN / US) and backward schedule generation tests (EOM preservation, short stubs, ZCB, amortizing)
-- Dual-path numerical parity (`double` vs `MathContext.DECIMAL128` within `1e-9`)
-- 500-bond QuantLib golden oracle test (`GoldenOracleTest`)
-- Property-based invariants via `jqwik` (`BondProperties`)
-- Edge cases (Feb 29, settlement on holiday/coupon/maturity, negative yield, 100-year maturity, 50% coupon) and 100x 16-thread determinism tests
-- Spring Boot MockMvc endpoint tests and pure-core architecture boundary enforcement
-
-### 3. Run Benchmarks
-
+### Run Benchmarks
 ```bash
 make bench
 ```
 
-Builds `target/benchmarks.jar` (`-Pbench`) and runs:
-1. `BatchThroughputHarness`: 1,000,000 bond valuations across 1, 4, and 8 threads vs uncached `DECIMAL128` baseline.
-2. `PricingJmhBenchmark`: JMH `SampleTime` single-bond latency (`p50` / `p99`).
-
-Measured on Apple M1 (8 logical cores), OpenJDK 17.0.19 (`-Xms512m -Xmx512m`):
+Measured on Apple M1 (4P + 4E, 8 logical cores), OpenJDK 17.0.19 (`-Xms512m -Xmx512m`, 2,000 distinct bonds across IN/US/Weekends calendars × 4 frequencies × 6 day-counts × 2y–30y tenors):
 
 | Workload | Throughput / Latency | Speedup vs Baseline |
 |---|---:|---:|
-| Uncached `DECIMAL128` baseline (1 thread) | 4,759 bonds/sec | 1.0x |
-| Fast `double` uncached schedule (1 thread) | 335,208 bonds/sec | 70.4x |
-| Fast `double` cached (1 thread, 1M bonds) | 2,953,206 bonds/sec (338.62 ms) | 620.6x |
-| Fast `double` cached (4 threads, 1M bonds) | 11,143,034 bonds/sec (89.74 ms) | 2,341.6x |
-| Fast `double` cached (8 threads, 1M bonds) | 13,045,173 bonds/sec (76.66 ms) | 2,741.4x |
-| JMH `fastPathCached` (10Y Semi-Annual ICMA) | p50: 208 ns, p99: 250 ns | 360x (p50) |
-| JMH `yieldSolverCached` (Newton + bisection) | p50: 1,458 ns, p99: 1,624 ns | — |
+| Uncached `DECIMAL128` baseline (1 thread) | 4,478 bonds/sec | 1.0x |
+| Fast `double` uncached schedule (1 thread) | 234,365 bonds/sec | 52.3x |
+| Fast `double` Caffeine-cached (1 thread, 1M bonds) | 2,978,007 bonds/sec (335.80 ms) | 665.0x |
+| Fast `double` Caffeine-cached (4 threads, 1M bonds) | 10,339,676 bonds/sec (96.71 ms) | 2,308.9x |
+| Fast `double` Caffeine-cached (8 threads, 1M bonds) | 8,410,226 bonds/sec (118.90 ms) | 1,878.0x |
+| JMH `fastPathCachedIndiaCalendar` (p50 / p99) | 167 ns / 209 ns | 353x (p50) |
+| JMH `fastPathCachedWeekendsOnly` (p50 / p99) | 208 ns / 542 ns | 283x (p50) |
+| JMH `yieldSolverCachedIndiaCalendar` (p50 / p99) | 1,000 ns / 1,208 ns | — |
 
-### 4. Run REST API & Web UI
-
+### Run REST API & Web UI
 ```bash
 make api
 # Open http://localhost:8080/
 ```
-
-Endpoints:
 - `GET /health`
 - `POST /price`
-- `POST /price/batch` (parallelized across immutable `BondSpec` records)
+- `POST /price/batch` (max `10,000` items; returns per-row `index`, `success`, `valuation`, `error`)
 - `POST /yield`
 
-### 5. Docker One-Command Run
-
+### Docker One-Command Run
 ```bash
 docker build -t bond-pricing-engine:1.0.0 .
-docker run --rm bond-pricing-engine:1.0.0          # runs sample evaluation
-docker run --rm -p 8080:8080 bond-pricing-engine:1.0.0 api  # starts HTTP API + UI
+docker run --rm bond-pricing-engine:1.0.0
+docker run --rm -p 8080:8080 bond-pricing-engine:1.0.0 api
 ```

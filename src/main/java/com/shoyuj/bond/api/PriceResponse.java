@@ -12,8 +12,7 @@ public record PriceResponse(
         double convexity,
         double dv01,
         double priceElasticityToYield,
-        int remainingCashFlows,
-        boolean settledAtMaturity
+        int remainingCashFlows
 ) {
     public static PriceResponse from(PricingResult res, double yield) {
         return new PriceResponse(
@@ -25,8 +24,7 @@ public record PriceResponse(
                 res.risk().convexity(),
                 res.risk().dv01(),
                 ElasticityModel.priceElasticityToYield(res.risk().modifiedDuration(), yield),
-                res.remainingCashFlows(),
-                res.settledAtMaturity()
+                res.remainingCashFlows()
         );
     }
 }

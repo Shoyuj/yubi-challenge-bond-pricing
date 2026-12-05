@@ -70,8 +70,18 @@ public final class ScheduleGenerator {
         if (couponRate < 0.0) {
             throw new IllegalArgumentException("couponRate must be non-negative");
         }
+        boolean isZeroFreq = frequency == Frequency.ZERO_COUPON;
+        boolean isZeroPrincipal = principalType == PrincipalType.ZERO_COUPON;
+        if (isZeroFreq != isZeroPrincipal) {
+            throw new IllegalArgumentException(
+                    "Inconsistent zero-coupon specification: frequency=" + frequency
+                            + ", principalType=" + principalType);
+        }
+        if (isZeroPrincipal && couponRate != 0.0) {
+            throw new IllegalArgumentException("Zero-coupon bond must have couponRate == 0.0, got: " + couponRate);
+        }
 
-        if (principalType == PrincipalType.ZERO_COUPON || frequency == Frequency.ZERO_COUPON) {
+        if (isZeroPrincipal) {
             LocalDate paymentDate = convention.adjust(maturityDate, calendar);
             return List.of(new CashFlow(
                     paymentDate,

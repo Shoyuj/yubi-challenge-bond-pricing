@@ -1,6 +1,10 @@
 package com.shoyuj.bond.pricing;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.shoyuj.bond.calendar.BusinessDayConvention;
+import com.shoyuj.bond.calendar.HolidayCalendar;
+import com.shoyuj.bond.daycount.ActActICMA;
 import com.shoyuj.bond.daycount.DayCount;
 import com.shoyuj.bond.daycount.DayCountConvention;
 import com.shoyuj.bond.schedule.CashFlow;
@@ -13,33 +17,35 @@ import java.math.MathContext;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Stateless, thread-safe bond pricing engine providing:
  * <ul>
- *   <li>A zero-allocation {@code double} fast path for high-throughput pricing and batch evaluation.</li>
+ *   <li>A zero-allocation {@code double} fast path using street-convention discounting {@code (1 + y/f)^-(w + i)}.</li>
  *   <li>A {@link BigDecimal} ({@link MathContext#DECIMAL128}) reference path for high-precision parity verification.</li>
  * </ul>
  */
 public final class PricingEngine {
 
     public static final MathContext REFERENCE_MC = MathContext.DECIMAL128;
-    private static final int DEFAULT_MAX_CACHE_ENTRIES = 16_384;
+    public static final int DEFAULT_MAX_CACHE_ENTRIES = 16_384;
 
     private final boolean cacheEnabled;
-    private final int maxCacheEntries;
-    private final ConcurrentHashMap<ScheduleKey, CompiledSchedule> scheduleCache;
+    private final Cache<ScheduleKey, CompiledSchedule> scheduleCache;
 
     public PricingEngine() {
         this(true, DEFAULT_MAX_CACHE_ENTRIES);
     }
 
+    public PricingEngine(int maxCacheEntries) {
+        this(true, maxCacheEntries);
+    }
+
     private PricingEngine(boolean cacheEnabled, int maxCacheEntries) {
         this.cacheEnabled = cacheEnabled;
-        this.maxCacheEntries = maxCacheEntries;
-        this.scheduleCache = cacheEnabled ? new ConcurrentHashMap<>() : null;
+        this.scheduleCache = cacheEnabled
+                ? Caffeine.newBuilder().maximumSize(maxCacheEntries).build()
+                : null;
     }
 
     public static PricingEngine uncached() {
@@ -52,7 +58,7 @@ public final class PricingEngine {
     }
 
     /**
-     * Fast {@code double} valuation path.
+     * Fast {@code double} street-convention valuation path.
      */
     public PricingResult price(BondSpec spec, LocalDate settlementDate, double yield) {
         validateInputs(spec, settlementDate);
@@ -60,12 +66,8 @@ public final class PricingEngine {
             throw new IllegalArgumentException("yield must be finite: " + yield);
         }
 
-        if (settlementDate.equals(spec.maturityDate())) {
-            return new PricingResult(0.0, 0.0, 0.0, Risk.ZERO, 0, true);
-        }
-
         DayCount dc = spec.dayCount().dayCount(spec.frequency().periodsPerYear());
-        if (spec.principalType() == PrincipalType.ZERO_COUPON || spec.frequency() == Frequency.ZERO_COUPON) {
+        if (spec.principalType() == PrincipalType.ZERO_COUPON) {
             return priceZeroCouponFast(spec, settlementDate, yield, dc);
         }
 
@@ -78,7 +80,8 @@ public final class PricingEngine {
         CompiledSchedule compiled = getCompiledSchedule(spec);
         int startIdx = compiled.findCurrentPeriodIndex(settlementDate.toEpochDay());
         if (startIdx >= compiled.count) {
-            return new PricingResult(0.0, 0.0, 0.0, Risk.ZERO, 0, true);
+            throw new IllegalArgumentException(
+                    "settlementDate (" + settlementDate + ") is on or after final accrual end");
         }
 
         CashFlow current = compiled.cashFlows.get(startIdx);
@@ -116,7 +119,7 @@ public final class PricingEngine {
 
         double cleanPrice = dirtyPrice - accrued;
         Risk risk = computeRisk(dirtyPrice, macNum, convNum, base);
-        return new PricingResult(cleanPrice, dirtyPrice, accrued, risk, remainingCount, false);
+        return new PricingResult(cleanPrice, dirtyPrice, accrued, risk, remainingCount);
     }
 
     /**
@@ -136,12 +139,8 @@ public final class PricingEngine {
         validateInputs(spec, settlementDate);
         Objects.requireNonNull(yield, "yield must not be null");
 
-        if (settlementDate.equals(spec.maturityDate())) {
-            return new PricingResult(0.0, 0.0, 0.0, Risk.ZERO, 0, true);
-        }
-
         DayCount dc = spec.dayCount().dayCount(spec.frequency().periodsPerYear());
-        if (spec.principalType() == PrincipalType.ZERO_COUPON || spec.frequency() == Frequency.ZERO_COUPON) {
+        if (spec.principalType() == PrincipalType.ZERO_COUPON) {
             return priceZeroCouponExact(spec, settlementDate, yield, dc);
         }
 
@@ -156,14 +155,14 @@ public final class PricingEngine {
         CompiledSchedule compiled = getCompiledSchedule(spec);
         int startIdx = compiled.findCurrentPeriodIndex(settlementDate.toEpochDay());
         if (startIdx >= compiled.count) {
-            return new PricingResult(0.0, 0.0, 0.0, Risk.ZERO, 0, true);
+            throw new IllegalArgumentException(
+                    "settlementDate (" + settlementDate + ") is on or after final accrual end");
         }
 
         BigDecimal faceBd = BigDecimal.valueOf(spec.faceValue());
         BigDecimal couponRateBd = BigDecimal.valueOf(spec.couponRate());
         int totalPeriods = compiled.count;
 
-        // Recompute cash flows in DECIMAL128 to prevent double truncation in schedule coupons
         BigDecimal[] decimalCoupons = new BigDecimal[totalPeriods];
         BigDecimal[] decimalPrincipals = new BigDecimal[totalPeriods];
         BigDecimal remainingPrincipal = faceBd;
@@ -223,8 +222,7 @@ public final class PricingEngine {
                 dirtyPrice.doubleValue(),
                 accrued.doubleValue(),
                 risk,
-                remainingCount,
-                false
+                remainingCount
         );
     }
 
@@ -233,7 +231,7 @@ public final class PricingEngine {
         if (base <= 0.0) {
             throw new IllegalArgumentException("Yield " + yield + " makes (1 + y) <= 0 for zero-coupon bond");
         }
-        DayCount zcbDc = (spec.dayCount() == DayCountConvention.ACT_ACT_ICMA) ? com.shoyuj.bond.daycount.ActActICMA.forFrequency(1) : dc;
+        DayCount zcbDc = (spec.dayCount() == DayCountConvention.ACT_ACT_ICMA) ? ActActICMA.forFrequency(1) : dc;
         LocalDate refEnd = spec.maturityDate();
         LocalDate refStart = refEnd.minusYears(1);
         double t = zcbDc.yearFraction(settlementDate, spec.maturityDate(), refStart, refEnd);
@@ -242,7 +240,7 @@ public final class PricingEngine {
         double modDur = t / base;
         double conv = t * (t + 1.0) / (base * base);
         double dv01 = modDur * dirty * 0.0001;
-        return new PricingResult(dirty, dirty, 0.0, new Risk(macDur, modDur, conv, dv01), 1, false);
+        return new PricingResult(dirty, dirty, 0.0, new Risk(macDur, modDur, conv, dv01), 1);
     }
 
     private PricingResult priceZeroCouponExact(BondSpec spec, LocalDate settlementDate, BigDecimal yield, DayCount dc) {
@@ -251,7 +249,7 @@ public final class PricingEngine {
         if (base.signum() <= 0) {
             throw new IllegalArgumentException("Yield " + yield + " makes (1 + y) <= 0 for zero-coupon bond");
         }
-        DayCount zcbDc = (spec.dayCount() == DayCountConvention.ACT_ACT_ICMA) ? com.shoyuj.bond.daycount.ActActICMA.forFrequency(1) : dc;
+        DayCount zcbDc = (spec.dayCount() == DayCountConvention.ACT_ACT_ICMA) ? ActActICMA.forFrequency(1) : dc;
         LocalDate refEnd = spec.maturityDate();
         LocalDate refStart = refEnd.minusYears(1);
         BigDecimal t = zcbDc.yearFractionDecimal(settlementDate, spec.maturityDate(), refStart, refEnd, mc);
@@ -266,8 +264,7 @@ public final class PricingEngine {
                 dirty.doubleValue(),
                 0.0,
                 new Risk(macDur.doubleValue(), modDur.doubleValue(), conv.doubleValue(), dv01.doubleValue()),
-                1,
-                false
+                1
         );
     }
 
@@ -306,9 +303,9 @@ public final class PricingEngine {
             throw new IllegalArgumentException(
                     "settlementDate (" + settlementDate + ") cannot precede issueDate (" + spec.issueDate() + ")");
         }
-        if (settlementDate.isAfter(spec.maturityDate())) {
+        if (!settlementDate.isBefore(spec.maturityDate())) {
             throw new IllegalArgumentException(
-                    "settlementDate (" + settlementDate + ") cannot be after maturityDate (" + spec.maturityDate() + ")");
+                    "settlementDate (" + settlementDate + ") must be strictly before maturityDate (" + spec.maturityDate() + ")");
         }
     }
 
@@ -317,14 +314,17 @@ public final class PricingEngine {
             return compileSchedule(spec);
         }
         ScheduleKey key = ScheduleKey.from(spec);
-        CompiledSchedule cached = scheduleCache.get(key);
-        if (cached != null) {
-            return cached;
+        return scheduleCache.get(key, k -> compileSchedule(spec));
+    }
+
+    long estimatedCacheSize() {
+        return cacheEnabled ? scheduleCache.estimatedSize() : 0L;
+    }
+
+    void cleanUpCache() {
+        if (cacheEnabled) {
+            scheduleCache.cleanUp();
         }
-        if (scheduleCache.size() >= maxCacheEntries) {
-            scheduleCache.clear();
-        }
-        return scheduleCache.computeIfAbsent(key, k -> compileSchedule(spec));
     }
 
     private static CompiledSchedule compileSchedule(BondSpec spec) {
@@ -343,6 +343,9 @@ public final class PricingEngine {
         return new CompiledSchedule(flows);
     }
 
+    /**
+     * O(1) value-based cache key leveraging {@link SetHolidayCalendar}'s precomputed hash code and equality.
+     */
     private record ScheduleKey(
             LocalDate issueDate,
             LocalDate maturityDate,
@@ -350,8 +353,7 @@ public final class PricingEngine {
             double couponRate,
             Frequency frequency,
             DayCountConvention dayCount,
-            String calendarName,
-            Set<LocalDate> holidays,
+            HolidayCalendar calendar,
             BusinessDayConvention businessDayConvention,
             PrincipalType principalType
     ) {
@@ -363,8 +365,7 @@ public final class PricingEngine {
                     spec.couponRate(),
                     spec.frequency(),
                     spec.dayCount(),
-                    spec.calendar().name(),
-                    spec.calendar().holidays(),
+                    spec.calendar(),
                     spec.businessDayConvention(),
                     spec.principalType()
             );

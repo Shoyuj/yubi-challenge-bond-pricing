@@ -98,12 +98,66 @@ class PricingEngineTest {
         assertThat(zcbRes.accruedInterest()).isZero();
         assertThat(solver.solveFromCleanPrice(zcb, settle, zcbRes.cleanPrice())).isCloseTo(0.07, within(1e-11));
 
-        // Settlement == maturity handled gracefully
-        PricingResult atMat = engine.price(zcb, LocalDate.of(2029, 1, 1), 0.05);
-        assertThat(atMat.settledAtMaturity()).isTrue();
-        assertThat(atMat.cleanPrice()).isZero();
-        assertThat(atMat.dirtyPrice()).isZero();
-        assertThatThrownBy(() -> solver.solveFromCleanPrice(zcb, LocalDate.of(2029, 1, 1), 100.0))
-                .isInstanceOf(NoSolutionException.class);
+        // Settlement == maturity rejected uniformly across price(), priceExact(), and YieldSolver
+        LocalDate mat = LocalDate.of(2029, 1, 1);
+        assertThatThrownBy(() -> engine.price(zcb, mat, 0.05))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("strictly before maturityDate");
+        assertThatThrownBy(() -> engine.priceExact(zcb, mat, 0.05))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("strictly before maturityDate");
+        assertThatThrownBy(() -> solver.solveFromCleanPrice(zcb, mat, 100.0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("strictly before maturityDate");
+    }
+
+    @Test
+    void rejectsInconsistentZeroCouponSpecs() {
+        assertThatThrownBy(() -> new BondSpec(
+                LocalDate.of(2024, 1, 1),
+                LocalDate.of(2029, 1, 1),
+                100.0,
+                0.05,
+                Frequency.ZERO_COUPON,
+                DayCountConvention.ACT_365F,
+                com.shoyuj.bond.calendar.HolidayCalendars.weekendsOnly(),
+                com.shoyuj.bond.calendar.BusinessDayConvention.UNADJUSTED,
+                com.shoyuj.bond.schedule.PrincipalType.ZERO_COUPON))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("couponRate == 0.0");
+
+        assertThatThrownBy(() -> new BondSpec(
+                LocalDate.of(2024, 1, 1),
+                LocalDate.of(2029, 1, 1),
+                100.0,
+                0.05,
+                Frequency.SEMI_ANNUAL,
+                DayCountConvention.ACT_365F,
+                com.shoyuj.bond.calendar.HolidayCalendars.weekendsOnly(),
+                com.shoyuj.bond.calendar.BusinessDayConvention.UNADJUSTED,
+                com.shoyuj.bond.schedule.PrincipalType.ZERO_COUPON))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Inconsistent zero-coupon");
+    }
+
+    @Test
+    void caffeineCache_evictsIncrementallyWithoutClearCliff() {
+        PricingEngine cacheEngine = new PricingEngine(16_384);
+        LocalDate issue = LocalDate.of(2024, 1, 15);
+        LocalDate settle = LocalDate.of(2024, 4, 15);
+        for (int i = 0; i < 20_000; i++) {
+            BondSpec spec = BondSpec.fixedBullet(
+                    issue,
+                    issue.plusYears(2 + (i % 20)),
+                    100.0 + (i % 100),
+                    0.04 + (i * 1e-6),
+                    Frequency.SEMI_ANNUAL,
+                    DayCountConvention.THIRTY_360_US
+            );
+            cacheEngine.price(spec, settle, 0.05);
+        }
+        // Caffeine W-TinyLFU retains bounded working set (16,384) instead of wiping to 0
+        cacheEngine.cleanUpCache();
+        assertThat(cacheEngine.estimatedCacheSize()).isEqualTo(16_384L);
     }
 }

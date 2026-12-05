@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 class CalendarAndScheduleTest {
@@ -24,7 +25,8 @@ class CalendarAndScheduleTest {
 
         LocalDate mar30 = LocalDate.of(2024, 3, 30);
         assertThat(BusinessDayConvention.UNADJUSTED.adjust(mar30, india)).isEqualTo(mar30);
-        assertThat(BusinessDayConvention.FOLLOWING.adjust(mar30, india)).isEqualTo(LocalDate.of(2024, 4, 1));
+        // 2024-03-31 is Sunday and 2024-04-01 is RBI Annual Bank Closing Day -> FOLLOWING moves to 2024-04-02
+        assertThat(BusinessDayConvention.FOLLOWING.adjust(mar30, india)).isEqualTo(LocalDate.of(2024, 4, 2));
         // Modified following crosses month boundary -> goes back past Sunday, Saturday, Good Friday (Mar 29) -> Mar 28
         assertThat(BusinessDayConvention.MODIFIED_FOLLOWING.adjust(mar30, india)).isEqualTo(LocalDate.of(2024, 3, 28));
         assertThat(BusinessDayConvention.PRECEDING.adjust(mar30, india)).isEqualTo(LocalDate.of(2024, 3, 28));
@@ -127,5 +129,23 @@ class CalendarAndScheduleTest {
         assertThat(amort.get(0).couponAmount()).isCloseTo(10.0, within(1e-12));
         assertThat(amort.get(1).principal()).isCloseTo(50.0, within(1e-12));
         assertThat(amort.get(1).couponAmount()).isCloseTo(5.0, within(1e-12));
+    }
+
+    @Test
+    void holidayCalendars_coverLongTenorsThrough2060AndFailOutsideCoverage() {
+        HolidayCalendar india = HolidayCalendars.india();
+        HolidayCalendar us = HolidayCalendars.us();
+
+        // 2035-08-15 is Indian Independence Day (covered within 2000-2060)
+        assertThat(india.isHoliday(LocalDate.of(2035, 8, 15))).isTrue();
+        assertThat(us.isHoliday(LocalDate.of(2045, 7, 4))).isTrue();
+
+        // Outside [2000-01-01, 2060-12-31] must fail loudly instead of silently returning false
+        assertThatThrownBy(() -> india.isHoliday(LocalDate.of(2065, 8, 15)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("outside calendar IN coverage");
+        assertThatThrownBy(() -> us.isHoliday(LocalDate.of(1999, 12, 25)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("outside calendar US coverage");
     }
 }

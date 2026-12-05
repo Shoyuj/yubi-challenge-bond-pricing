@@ -18,10 +18,11 @@ FROM eclipse-temurin:17.0.13_11-jre-jammy AS runtime
 WORKDIR /app
 
 COPY --from=builder /workspace/target/classes /app/classes
+COPY --from=builder /workspace/target/lib /app/lib
 COPY --from=builder /workspace/target/bond-pricing-engine-1.0.0.jar /app/app.jar
 COPY --from=builder /workspace/data /app/data
 
 EXPOSE 8080
 
 # Default command executes the pure-Java sample evaluation; pass "api" to start the REST server
-ENTRYPOINT ["sh", "-c", "if [ \"$1\" = \"api\" ]; then exec java -jar /app/app.jar; else exec java -cp /app/classes com.shoyuj.bond.pricing.SampleBatchRunner /app/data/sample_bonds.csv; fi", "--"]
+ENTRYPOINT ["sh", "-c", "if [ \"$1\" = \"api\" ]; then exec java -jar /app/app.jar; else exec java -cp \"/app/classes:/app/lib/*\" com.shoyuj.bond.pricing.SampleBatchRunner /app/data/sample_bonds.csv; fi", "--"]

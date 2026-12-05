@@ -8,7 +8,6 @@ public record PricingResult(
         double dirtyPrice,
         double accruedInterest,
         Risk risk,
-        int remainingCashFlows,
-        boolean settledAtMaturity
+        int remainingCashFlows
 ) {
 }

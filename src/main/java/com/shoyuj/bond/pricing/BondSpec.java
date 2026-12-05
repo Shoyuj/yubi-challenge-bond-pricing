@@ -43,6 +43,17 @@ public record BondSpec(
         if (!Double.isFinite(couponRate) || couponRate < 0.0) {
             throw new IllegalArgumentException("couponRate must be finite and non-negative: " + couponRate);
         }
+        boolean isZeroFreq = frequency == Frequency.ZERO_COUPON;
+        boolean isZeroPrincipal = principalType == PrincipalType.ZERO_COUPON;
+        if (isZeroFreq != isZeroPrincipal) {
+            throw new IllegalArgumentException(
+                    "Inconsistent zero-coupon specification: frequency=" + frequency
+                            + ", principalType=" + principalType);
+        }
+        if (isZeroPrincipal && couponRate != 0.0) {
+            throw new IllegalArgumentException(
+                    "Zero-coupon bond must have couponRate == 0.0, got: " + couponRate);
+        }
     }
 
     public static BondSpec fixedBullet(

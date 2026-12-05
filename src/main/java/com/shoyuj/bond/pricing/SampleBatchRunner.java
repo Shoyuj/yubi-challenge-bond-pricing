@@ -72,8 +72,8 @@ public final class SampleBatchRunner {
             double parityErr = Math.abs(fast.cleanPrice() - exact.cleanPrice()) / Math.max(1.0, Math.abs(exact.cleanPrice()));
             maxParityErr = Math.max(maxParityErr, parityErr);
 
-            double solvedYtm = fast.settledAtMaturity() ? yld : solver.solveFromCleanPrice(spec, settle, fast.cleanPrice());
-            double rtErr = fast.settledAtMaturity() ? 0.0 : Math.abs(solvedYtm - yld);
+            double solvedYtm = solver.solveFromCleanPrice(spec, settle, fast.cleanPrice());
+            double rtErr = Math.abs(solvedYtm - yld);
             maxRoundTripErr = Math.max(maxRoundTripErr, rtErr);
 
             double elast = ElasticityModel.priceElasticityToYield(fast.risk().modifiedDuration(), yld);

@@ -63,8 +63,13 @@ public final class YieldSolver {
         if (!Double.isFinite(targetPrice)) {
             throw new IllegalArgumentException("targetPrice must be finite: " + targetPrice);
         }
-        if (settlementDate.equals(spec.maturityDate())) {
-            throw new NoSolutionException("Cannot solve yield when settlementDate equals maturityDate (" + settlementDate + ")");
+        if (settlementDate.isBefore(spec.issueDate())) {
+            throw new IllegalArgumentException(
+                    "settlementDate (" + settlementDate + ") cannot precede issueDate (" + spec.issueDate() + ")");
+        }
+        if (!settlementDate.isBefore(spec.maturityDate())) {
+            throw new IllegalArgumentException(
+                    "settlementDate (" + settlementDate + ") must be strictly before maturityDate (" + spec.maturityDate() + ")");
         }
 
         double lo = minYield;

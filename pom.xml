@@ -23,6 +23,7 @@
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
         <jqwik.version>1.8.4</jqwik.version>
         <jmh.version>1.37</jmh.version>
+        <caffeine.version>3.1.8</caffeine.version>
         <assertj.version>3.25.3</assertj.version>
         <jackson.version>2.15.4</jackson.version>
 
@@ -33,6 +34,7 @@
         <maven.jar.plugin.version>3.4.1</maven.jar.plugin.version>
         <maven.shade.plugin.version>3.5.3</maven.shade.plugin.version>
         <maven.clean.plugin.version>3.3.2</maven.clean.plugin.version>
+        <maven.dependency.plugin.version>3.7.0</maven.dependency.plugin.version>
         <build.helper.plugin.version>3.5.0</build.helper.plugin.version>
         <exec.maven.plugin.version>3.2.0</exec.maven.plugin.version>
     </properties>
@@ -50,6 +52,13 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- Bounded W-TinyLFU schedule cache (pure Java, zero Spring dependency) -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+            <version>${caffeine.version}</version>
+        </dependency>
+
         <!-- Thin API layer (core packages daycount/calendar/schedule/pricing/elasticity have zero Spring imports) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -126,6 +135,11 @@
                     <version>${maven.shade.plugin.version}</version>
                 </plugin>
                 <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>${maven.dependency.plugin.version}</version>
+                </plugin>
+                <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>build-helper-maven-plugin</artifactId>
                     <version>${build.helper.plugin.version}</version>
@@ -158,6 +172,23 @@
                         <include>**/*Properties.java</include>
                     </includes>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-core-runtime-libs</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeArtifactIds>caffeine</includeArtifactIds>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
@@ -215,6 +246,7 @@
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-compiler-plugin</artifactId>
                         <configuration>
+                            <generatedSourcesDirectory>${project.build.directory}/jmh-generated-sources</generatedSourcesDirectory>
                             <annotationProcessorPaths>
                                 <path>
                                     <groupId>org.openjdk.jmh</groupId>
@@ -222,6 +254,13 @@
                                     <version>${jmh.version}</version>
                                 </path>
                             </annotationProcessorPaths>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <skip>true</skip>
                         </configuration>
                     </plugin>
                     <plugin>

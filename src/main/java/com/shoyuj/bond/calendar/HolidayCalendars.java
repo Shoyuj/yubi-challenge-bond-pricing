@@ -53,9 +53,21 @@ public final class HolidayCalendars {
                 throw new IllegalStateException("Missing calendar resource: " + resourcePath);
             }
             Set<LocalDate> dates = new HashSet<>();
+            LocalDate coveredStart = null;
+            LocalDate coveredEnd = null;
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (trimmed.startsWith("# COVERAGE:")) {
+                        String range = trimmed.substring("# COVERAGE:".length()).trim();
+                        String[] parts = range.split("\\s+to\\s+");
+                        if (parts.length == 2) {
+                            coveredStart = LocalDate.parse(parts[0].trim());
+                            coveredEnd = LocalDate.parse(parts[1].trim());
+                        }
+                        continue;
+                    }
                     int hashIdx = line.indexOf('#');
                     String cleaned = (hashIdx >= 0 ? line.substring(0, hashIdx) : line).trim();
                     if (!cleaned.isEmpty()) {
@@ -63,7 +75,7 @@ public final class HolidayCalendars {
                     }
                 }
             }
-            return new SetHolidayCalendar(name, dates);
+            return new SetHolidayCalendar(name, dates, coveredStart, coveredEnd);
         } catch (IOException e) {
             throw new IllegalStateException("Failed to read calendar resource: " + resourcePath, e);
         }

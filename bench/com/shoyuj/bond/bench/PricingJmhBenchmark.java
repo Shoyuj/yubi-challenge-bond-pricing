@@ -1,11 +1,14 @@
 package com.shoyuj.bond.bench;
 
+import com.shoyuj.bond.calendar.BusinessDayConvention;
+import com.shoyuj.bond.calendar.HolidayCalendars;
 import com.shoyuj.bond.daycount.DayCountConvention;
 import com.shoyuj.bond.pricing.BondSpec;
 import com.shoyuj.bond.pricing.PricingEngine;
 import com.shoyuj.bond.pricing.PricingResult;
 import com.shoyuj.bond.pricing.YieldSolver;
 import com.shoyuj.bond.schedule.Frequency;
+import com.shoyuj.bond.schedule.PrincipalType;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -22,8 +25,9 @@ import java.time.LocalDate;
 import java.util.concurrent.TimeUnit;
 
 /**
- * JMH microbenchmarks measuring single-bond latency (p50, p99) across fast-path,
- * uncached schedule generation, naive DECIMAL128 baseline, and yield solver.
+ * JMH microbenchmarks measuring single-bond latency (p50, p99) across weekends-only,
+ * India holiday calendar + Modified Following, uncached schedule generation,
+ * naive DECIMAL128 baseline, and yield solver.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.SampleTime)
@@ -36,7 +40,8 @@ public class PricingJmhBenchmark {
     private PricingEngine cachedEngine;
     private PricingEngine uncachedEngine;
     private YieldSolver solver;
-    private BondSpec bond10Y;
+    private BondSpec bondWeekendsOnly;
+    private BondSpec bondIndiaAdjusted;
     private LocalDate settlement;
     private double yield;
     private double cleanPrice;
@@ -46,7 +51,7 @@ public class PricingJmhBenchmark {
         cachedEngine = new PricingEngine();
         uncachedEngine = PricingEngine.uncached();
         solver = new YieldSolver(cachedEngine);
-        bond10Y = BondSpec.fixedBullet(
+        bondWeekendsOnly = BondSpec.fixedBullet(
                 LocalDate.of(2024, 1, 15),
                 LocalDate.of(2034, 1, 15),
                 100.0,
@@ -54,30 +59,46 @@ public class PricingJmhBenchmark {
                 Frequency.SEMI_ANNUAL,
                 DayCountConvention.ACT_ACT_ICMA
         );
+        bondIndiaAdjusted = new BondSpec(
+                LocalDate.of(2024, 1, 15),
+                LocalDate.of(2034, 1, 15),
+                100.0,
+                0.0718,
+                Frequency.SEMI_ANNUAL,
+                DayCountConvention.THIRTY_360_E,
+                HolidayCalendars.india(),
+                BusinessDayConvention.MODIFIED_FOLLOWING,
+                PrincipalType.BULLET
+        );
         settlement = LocalDate.of(2024, 4, 15);
         yield = 0.071;
-        // Warm cache once for cached benchmark
-        PricingResult res = cachedEngine.price(bond10Y, settlement, yield);
+        PricingResult res = cachedEngine.price(bondIndiaAdjusted, settlement, yield);
         cleanPrice = res.cleanPrice();
+        cachedEngine.price(bondWeekendsOnly, settlement, yield);
     }
 
     @Benchmark
-    public void fastPathCached(Blackhole bh) {
-        bh.consume(cachedEngine.price(bond10Y, settlement, yield));
+    public void fastPathCachedWeekendsOnly(Blackhole bh) {
+        bh.consume(cachedEngine.price(bondWeekendsOnly, settlement, yield));
     }
 
     @Benchmark
-    public void fastPathUncached(Blackhole bh) {
-        bh.consume(uncachedEngine.price(bond10Y, settlement, yield));
+    public void fastPathCachedIndiaCalendar(Blackhole bh) {
+        bh.consume(cachedEngine.price(bondIndiaAdjusted, settlement, yield));
+    }
+
+    @Benchmark
+    public void fastPathUncachedIndiaCalendar(Blackhole bh) {
+        bh.consume(uncachedEngine.price(bondIndiaAdjusted, settlement, yield));
     }
 
     @Benchmark
     public void naiveDecimal128Baseline(Blackhole bh) {
-        bh.consume(uncachedEngine.priceExact(bond10Y, settlement, yield));
+        bh.consume(uncachedEngine.priceExact(bondIndiaAdjusted, settlement, yield));
     }
 
     @Benchmark
-    public void yieldSolverCached(Blackhole bh) {
-        bh.consume(solver.solveFromCleanPrice(bond10Y, settlement, cleanPrice));
+    public void yieldSolverCachedIndiaCalendar(Blackhole bh) {
+        bh.consume(solver.solveFromCleanPrice(bondIndiaAdjusted, settlement, cleanPrice));
     }
 }
