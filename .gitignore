@@ -13,4 +13,3 @@ bench/target/
 hs_err_pid*
 .jqwik-database
 dependency-reduced-pom.xml
-SUBMISSION.md
