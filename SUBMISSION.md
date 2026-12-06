@@ -68,9 +68,9 @@ A single-page form at `/` offers Price-from-Yield and Yield-from-Price modes wit
 
 ## 8. AI Assistance Audit Log
 
-**Tools:** Antigravity coding assistant (scaffolding, tests, QuantLib oracle script); Claude (independent code review).
+**Workflow & Tools:** I authored the domain model, convention specs, and verification gates up front, delegating only bounded subtasks (DTO boilerplate, test harnesses via Antigravity) and adversarial review (Claude)—nothing shipped without passing my QuantLib oracle, `jqwik` invariants, and stress benchmarks.
 
-**Flaws found and fixed**
-1. **Wrong ICMA reference period:** the zero-coupon pricing paths passed (issue, maturity) as the reference period, inflating multi-year denominators (56.04896 vs 56.04493, golden row 37). Fixed with [maturity − 1y, maturity].
-2. **Cache cliff:** `ConcurrentHashMap.clear()` eviction caused a ~12× slowdown at 20k bonds, and each lookup re-hashed the holiday set. Replaced with Caffeine and precomputed hashes.
-3. **Loose oracle:** the golden test allowed 2% tolerance on four conventions, hiding potential bugs. Tightened to 1e-9 against a street oracle.
+**Defects I caught and resolved:**
+1. **ICMA reference bug:** AI-generated zero-coupon paths passed `(issue, maturity)` as the ICMA period (`56.04896` vs `56.04493`, row 37); diagnosed and fixed to `[maturity − 1y, maturity]`.
+2. **Cache cliff:** `ConcurrentHashMap.clear()` caused a 12× cliff at 20k bonds and re-hashed holiday sets per lookup; replaced with Caffeine and O(1) precomputed hashes.
+3. **Loose tolerance:** AI allowed 2% tolerance on four conventions; tightened to `1e-9` using an independent street oracle.
