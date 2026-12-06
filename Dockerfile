@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM maven:3.9.9-eclipse-temurin-17-jammy AS builder
+FROM maven:3.9.9-eclipse-temurin-17-noble AS builder
 WORKDIR /workspace
 
 # Cache pinned Maven dependencies first
@@ -14,7 +14,7 @@ COPY data ./data
 # Build, run full unit + Golden + jqwik + API test suite, and package executable jar
 RUN mvn -B test package
 
-FROM eclipse-temurin:17.0.13_11-jre-jammy AS runtime
+FROM eclipse-temurin:17.0.14_7-jre-noble AS runtime
 WORKDIR /app
 
 COPY --from=builder /workspace/target/classes /app/classes
